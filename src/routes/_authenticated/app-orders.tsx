@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing, ClipboardList, Store, Truck } from "lucide-react";
+import { BellRing, Check, ClipboardList, PackageCheck, Store, Truck } from "lucide-react";
 import { PageHeader } from "@/components/AppLayout";
 import { useProfile, useSession } from "@/hooks/useSession";
 import type { Json } from "@/integrations/supabase/types";
@@ -26,12 +26,31 @@ function isLine(value: Json): value is Line {
     && typeof value.qty === "number" && typeof value.unitPriceMinor === "number";
 }
 
+const statusLabel: Record<string, string> = {
+  new: "جديد",
+  accepted: "المحل قبله",
+  ready: "جاهز للاستلام",
+  collected: "تم استلامه",
+};
+const nextStep: Record<string, { to: string; label: string; Icon: typeof Check }> = {
+  new: { to: "accepted", label: "اقبل الطلب", Icon: Check },
+  accepted: { to: "ready", label: "جعله جاهزاً", Icon: PackageCheck },
+  ready: { to: "collected", label: "تم الاستلام", Icon: Store },
+};
+const errorText: Record<string, string> = {
+  stale_state: "تغيّرت حالة الطلب. حدّث القائمة.",
+  wrong_branch: "الطلب مش في فرعك.",
+  not_authorised: "ما عندك صلاحية تغيير حالة الطلب.",
+  not_found: "الطلب ما موجود.",
+};
+
 function AppOrders() {
   const { user } = useSession();
   const { data: me, isLoading } = useProfile(user?.id);
   const branch = me?.profile?.branches;
   const branchId = me?.profile?.branch_id;
   const allowed = !!(user?.id && me?.isApproved && branchId);
+  const queryClient = useQueryClient();
   const queue = useQuery({
     queryKey: ["app-orders", user?.id, branchId],
     enabled: allowed,
@@ -50,6 +69,21 @@ function AppOrders() {
       return data;
     },
   });
+  const move = useMutation({
+    mutationFn: async ({ id, from, to }: { id: string; from: string; to: string }) => {
+      const { data, error } = await supabase.rpc("app_staff_transition", {
+        p_order: id,
+        p_expected: from,
+        p_next: to,
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["app-orders"] }),
+  });
+
+  const orders = queue.data ?? [];
+  const waiting = orders.filter((order) => order.status === "new").length;
 
   return (
     <section className="mx-auto max-w-4xl">
@@ -72,22 +106,31 @@ function AppOrders() {
         </div>
       ) : queue.isPending ? (
         <p role="status" className="surface p-5 text-muted-foreground">جارٍ تحميل الطلبات…</p>
-      ) : !queue.data?.length ? (
+      ) : !orders.length ? (
         <div className="surface p-8 text-center">
           <ClipboardList aria-hidden="true" className="mx-auto mb-3 size-6 text-muted-foreground" />
           لا توجد طلبات تطبيق لهذا الفرع.
         </div>
       ) : (
         <>
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-primary/25 bg-secondary px-4 py-3 text-sm font-semibold text-secondary-foreground">
-            <BellRing aria-hidden="true" className="size-5 shrink-0 text-primary" />
-            طلبات جديدة بانتظار المراجعة
-          </p>
+          {waiting > 0 && (
+            <p role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-primary/25 bg-secondary px-4 py-3 text-sm font-semibold text-secondary-foreground">
+              <BellRing aria-hidden="true" className="size-5 shrink-0 text-primary" />
+              {waiting === 1 ? "طلب واحد جديد بانتظار المراجعة" : `${waiting} طلبات جديدة بانتظار المراجعة`}
+            </p>
+          )}
+          {move.isError && (
+            <p role="alert" className="mb-4 rounded-xl border border-destructive/40 px-4 py-3 text-sm font-semibold text-destructive">
+              {errorText[(move.error as Error)?.message ?? ""] ?? "ما قدرنا نغيّر حالة الطلب. جرّب تاني."}
+            </p>
+          )}
           <ul aria-label="طلبات الفرع" className="space-y-3">
-            {queue.data.map((order) => {
+            {orders.map((order) => {
               const delivery = order.fulfillment === "delivery";
               const Icon = delivery ? Truck : Store;
               const items = Array.isArray(order.items) ? order.items.filter(isLine) : [];
+              const step = nextStep[order.status];
+              const busy = move.isPending && move.variables?.id === order.id;
               return (
                 <li key={order.id} className="surface flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="flex items-center gap-3">
@@ -101,7 +144,20 @@ function AppOrders() {
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <time dateTime={order.created_at} className="text-xs text-muted-foreground">{dateTime.format(new Date(order.created_at))}</time>
-                    <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">جديد</span>
+                    <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
+                      {statusLabel[order.status] ?? order.status}
+                    </span>
+                    {step && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => move.mutate({ id: order.id, from: order.status, to: step.to })}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                      >
+                        <step.Icon aria-hidden="true" className="size-4" />
+                        {busy ? "جارٍ…" : step.label}
+                      </button>
+                    )}
                   </div>
                   {items.length > 0 && (
                     <div className="basis-full space-y-3 border-t pt-3 text-sm" dir="rtl">
@@ -123,7 +179,7 @@ function AppOrders() {
               );
             })}
           </ul>
-          <p className="mt-4 text-xs text-muted-foreground">آخر ٥٠ طلباً للفرع. عرض فقط؛ لا تُسجّل فاتورة ولا يُعدّل المخزون.</p>
+          <p className="mt-4 text-xs text-muted-foreground">آخر ٥٠ طلباً للفرع، وتتحدّث كل ٥ ثوانٍ. تغيير الحالة لا يسجّل فاتورة ولا يعدّل المخزون.</p>
         </>
       )}
     </section>
