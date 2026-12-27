@@ -20,7 +20,7 @@ export type Database = {
           order_no: string
           branch_id: string
           fulfillment: "delivery" | "pickup"
-          status: "new"
+          status: "new" | "accepted" | "ready" | "collected"
           created_at: string
           items: Json | null
           customer_name: string | null
@@ -32,7 +32,7 @@ export type Database = {
           order_no: string
           branch_id: string
           fulfillment: "delivery" | "pickup"
-          status?: "new"
+          status?: "new" | "accepted" | "ready" | "collected"
           created_at?: string
           items?: Json | null
           customer_name?: string | null
@@ -44,7 +44,7 @@ export type Database = {
           order_no?: string
           branch_id?: string
           fulfillment?: "delivery" | "pickup"
-          status?: "new"
+          status?: "new" | "accepted" | "ready" | "collected"
           created_at?: string
           items?: Json | null
           customer_name?: string | null
@@ -741,6 +741,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      app_staff_transition: {
+        Args: { p_expected: string; p_next: string; p_order: string }
+        Returns: string
+      }
       can_access_branch: {
         Args: { _branch: string; _user_id: string }
         Returns: boolean
@@ -948,3 +952,4 @@ export const Constants = {
     },
   },
 } as const
+
