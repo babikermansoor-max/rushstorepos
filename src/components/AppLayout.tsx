@@ -9,6 +9,7 @@ import {
   Wrench,
   BarChart3,
   ClipboardList,
+  BellRing,
   Users,
   Wallet,
   LogOut,
@@ -25,6 +26,7 @@ import { ROLE_LABELS } from "@/lib/format";
 const NAV = [
   { to: "/dashboard", label: "لوحة التحكم", icon: LayoutGrid, admin: true, reports: false },
   { to: "/pos", label: "نقطة البيع", icon: ShoppingCart, admin: false, reports: false },
+  { to: "/app-orders", label: "طلبات التطبيق", icon: BellRing, admin: false, reports: false, branchQueue: true },
   { to: "/phones", label: "الهواتف", icon: Smartphone, admin: false, reports: false },
   { to: "/returns", label: "المرتجعات", icon: Undo2, admin: false, reports: false },
   { to: "/inventory", label: "المخزون", icon: Package, admin: true, reports: true },
@@ -36,7 +38,8 @@ const NAV = [
   { to: "/audit", label: "سجل العمليات", icon: ShieldCheck, admin: true, reports: false, owner: true },
 ] as const;
 
-function visible(n: (typeof NAV)[number], d?: { isWarehouse: boolean; isAdmin: boolean; isOwner: boolean }) {
+function visible(n: (typeof NAV)[number], d?: { isWarehouse: boolean; isAdmin: boolean; isOwner: boolean; isApproved: boolean; profile: { branch_id: string | null } | null }) {
+  if ("branchQueue" in n) return !!(d?.isApproved && d.profile?.branch_id);
   if ("owner" in n && n.owner) return !!d?.isOwner;
   return d?.isWarehouse ? n.reports : !n.admin || !!d?.isAdmin;
 }
