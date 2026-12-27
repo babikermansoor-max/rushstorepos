@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { BellRing, Check, ClipboardList, PackageCheck, Store, Truck } from "lucide-react";
@@ -51,6 +52,9 @@ function AppOrders() {
   const branchId = me?.profile?.branch_id;
   const allowed = !!(user?.id && me?.isApproved && branchId);
   const queryClient = useQueryClient();
+  const [permission, setPermission] = useState<NotificationPermission>(() =>
+    typeof Notification === "undefined" ? "denied" : Notification.permission,
+  );
   const queue = useQuery({
     queryKey: ["app-orders", user?.id, branchId],
     enabled: allowed,
@@ -113,6 +117,22 @@ function AppOrders() {
         </div>
       ) : (
         <>
+          {permission !== "granted" && (
+            <div className="surface mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+              <p className="text-sm text-muted-foreground">
+                شغّل الإشعارات والصوت عشان تعرف بالطلب الجديد بدون ما تحدّث الصفحة.
+              </p>
+              <button
+                type="button"
+                className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
+                onClick={async () => {
+                  try { setPermission(await Notification.requestPermission()); } catch { /* unsupported */ }
+                }}
+              >
+                شغّل الإشعارات
+              </button>
+            </div>
+          )}
           {waiting > 0 && (
             <p role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-primary/25 bg-secondary px-4 py-3 text-sm font-semibold text-secondary-foreground">
               <BellRing aria-hidden="true" className="size-5 shrink-0 text-primary" />
