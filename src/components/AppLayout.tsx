@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
   LayoutGrid,
@@ -22,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useProfile, useSession } from "@/hooks/useSession";
 import { useIdleLogout } from "@/hooks/useIdleLogout";
 import { ROLE_LABELS } from "@/lib/format";
+import { AppOrderAlerts, APP_ORDERS_COUNT_EVENT } from "@/components/AppOrderAlerts";
 
 const NAV = [
   { to: "/dashboard", label: "لوحة التحكم", icon: LayoutGrid, admin: true, reports: false },
@@ -80,6 +82,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [appOrders, setAppOrders] = useState(0);
+  useEffect(() => {
+    const onCount = (event: Event) => {
+      const detail = (event as CustomEvent<{ count?: number }>).detail;
+      setAppOrders(typeof detail?.count === "number" ? detail.count : 0);
+    };
+    window.addEventListener(APP_ORDERS_COUNT_EVENT, onCount);
+    return () => window.removeEventListener(APP_ORDERS_COUNT_EVENT, onCount);
+  }, []);
+
   const name = data?.profile?.full_name || user?.email?.split("@")[0] || "مستخدم";
   const branch = (data?.profile as { branches?: { name: string } } | undefined)?.branches?.name;
 
@@ -97,6 +109,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
+      <AppOrderAlerts />
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-5">
           <div className="grid size-10 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
@@ -138,6 +151,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
             >
               <item.icon className="size-4" />
               {item.label}
+              {item.to === "/app-orders" && appOrders > 0 && (
+                <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-bold text-destructive-foreground">
+                  {appOrders > 99 ? "99+" : appOrders}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
@@ -202,3 +220,4 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
     </div>
   );
 }
+
