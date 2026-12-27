@@ -28,6 +28,15 @@ export function AppOrderAlerts() {
   const { data } = useProfile(user?.id);
   const allowed = !!(data?.isApproved && data?.profile?.branch_id);
   const audio = useRef<AudioContext | null>(null);
+  const worker = useRef<ServiceWorkerRegistration | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => { worker.current = registration; })
+      .catch(() => { /* no service worker: fall back to page notifications */ });
+  }, []);
 
   useEffect(() => {
     const unlock = () => {
@@ -70,16 +79,25 @@ export function AppOrderAlerts() {
     };
 
     const announce = (rows: Row[]) => {
-      try {
-        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          const first = rows[0];
-          const body = rows.length === 1
-            ? `${first.order_no} · ${first.fulfillment === "delivery" ? "توصيل" : "استلام من المحل"}`
-            : `${rows.length} طلبات جديدة بانتظار المراجعة`;
-          new Notification("طلب جديد من التطبيق", { body, tag: "rush-app-order" });
-        }
-      } catch { /* ignore */ }
       chime();
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      const first = rows[0];
+      const body = rows.length === 1
+        ? `${first.order_no} · ${first.fulfillment === "delivery" ? "توصيل" : "استلام من المحل"}`
+        : `${rows.length} طلبات جديدة بانتظار المراجعة`;
+      const options = { body, tag: "rush-app-order", data: { url: "/app-orders" } };
+      void (async () => {
+        try {
+          // Android Chrome refuses the page constructor, so prefer the service worker.
+          const registration = worker.current
+            ?? (navigator.serviceWorker ? await navigator.serviceWorker.ready.catch(() => null) : null);
+          if (registration && typeof registration.showNotification === "function") {
+            await registration.showNotification("طلب جديد من التطبيق", options);
+            return;
+          }
+          new Notification("طلب جديد من التطبيق", options);
+        } catch { /* the chime still played */ }
+      })();
     };
 
     const poll = async () => {
