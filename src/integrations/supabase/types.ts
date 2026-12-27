@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_orders: {
+        Row: {
+          id: string
+          order_no: string
+          branch_id: string
+          fulfillment: "delivery" | "pickup"
+          status: "new"
+          created_at: string
+          items: Json | null
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: string | null
+        }
+        Insert: {
+          id?: string
+          order_no: string
+          branch_id: string
+          fulfillment: "delivery" | "pickup"
+          status?: "new"
+          created_at?: string
+          items?: Json | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          delivery_address?: string | null
+        }
+        Update: {
+          id?: string
+          order_no?: string
+          branch_id?: string
+          fulfillment?: "delivery" | "pickup"
+          status?: "new"
+          created_at?: string
+          items?: Json | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          delivery_address?: string | null
+        }
+        Relationships: [{
+          foreignKeyName: "app_orders_branch_id_fkey"
+          columns: ["branch_id"]
+          isOneToOne: false
+          referencedRelation: "branches"
+          referencedColumns: ["id"]
+        }]
+      }
       app_settings: {
         Row: {
           aed_rate: number
