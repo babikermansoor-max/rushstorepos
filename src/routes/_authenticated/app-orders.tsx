@@ -32,6 +32,7 @@ const statusLabel: Record<string, string> = {
   accepted: "المحل قبله",
   ready: "جاهز للاستلام",
   collected: "تم استلامه",
+  canceled: "ملغي",
 };
 const nextStep: Record<string, { to: string; label: string; Icon: typeof Check }> = {
   new: { to: "accepted", label: "اقبل الطلب", Icon: Check },
@@ -64,7 +65,7 @@ function AppOrders() {
       // Deliberately sends no branch parameter. The database authorizes each row.
       const { data, error } = await supabase
         .from("app_orders")
-        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address")
+        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note")
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(50)
@@ -185,6 +186,7 @@ function AppOrders() {
                         <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">الزبون:</dt><dd>{order.customer_name}</dd></div>
                         <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">التلفون:</dt><dd><bdi dir="ltr">{order.customer_phone}</bdi></dd></div>
                         {delivery && order.delivery_address && <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">عنوان التوصيل:</dt><dd>{order.delivery_address}</dd></div>}
+                        {order.note && <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">ملاحظة الزبون:</dt><dd>{order.note}</dd></div>}
                       </dl>
                       <ul aria-label="منتجات الطلب" className="space-y-2">
                         {items.map((item) => <li key={item.id} className="rounded-lg border px-3 py-2">
