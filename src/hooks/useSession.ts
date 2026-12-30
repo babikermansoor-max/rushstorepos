@@ -22,7 +22,7 @@ export function useSession() {
   return { session, user: session?.user ?? null, loading };
 }
 
-export type AppRole = "owner" | "manager" | "cashier" | "warehouse";
+export type AppRole = "owner" | "manager" | "cashier" | "warehouse" | "driver";
 
 export function useProfile(userId?: string) {
   return useQuery({
@@ -44,13 +44,16 @@ export function useProfile(userId?: string) {
           ? "manager"
           : roleList.includes("warehouse")
             ? "warehouse"
-            : "cashier";
+            : roleList.includes("driver")
+              ? "driver"
+              : "cashier";
       return {
         profile,
         role,
         isAdmin: role === "owner" || role === "manager",
         isOwner: role === "owner",
         isWarehouse: role === "warehouse",
+        isDriver: role === "driver",
         isApproved: profile?.is_approved ?? false,
       };
     },
