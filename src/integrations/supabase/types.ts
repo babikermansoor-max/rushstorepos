@@ -801,7 +801,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "owner" | "manager" | "cashier" | "warehouse"
+      app_role: "owner" | "manager" | "cashier" | "warehouse" | "driver"
       payment_method: "cash" | "bankak" | "fawry" | "okash"
       phone_condition: "new" | "used"
       phone_status: "available" | "sold"
@@ -938,7 +938,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["owner", "manager", "cashier", "warehouse"],
+      app_role: ["owner", "manager", "cashier", "warehouse", "driver"],
       payment_method: ["cash", "bankak", "fawry", "okash"],
       phone_condition: ["new", "used"],
       phone_status: ["available", "sold"],
@@ -952,4 +952,3 @@ export const Constants = {
     },
   },
 } as const
-
