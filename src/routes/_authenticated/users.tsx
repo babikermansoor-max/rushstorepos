@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/users")({
   component: UsersPage,
 });
 
-const ROLES: AppRole[] = ["owner", "manager", "warehouse", "cashier"];
+const ROLES: AppRole[] = ["owner", "manager", "warehouse", "cashier", "driver"];
 
 function UsersPage() {
   const { user } = useSession();
@@ -79,7 +79,9 @@ function UsersPage() {
             ? "manager"
             : list.includes("warehouse")
               ? "warehouse"
-              : "cashier";
+              : list.includes("driver")
+                ? "driver"
+                : "cashier";
         return { ...p, role };
       });
     },
