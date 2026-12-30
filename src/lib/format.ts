@@ -35,6 +35,7 @@ export const ROLE_LABELS: Record<string, string> = {
   manager: "مدير",
   cashier: "موظف مبيعات",
   warehouse: "مدير مخزن",
+  driver: "موصل",
 };
 
 export const REPAIR_STATUS_LABELS: Record<string, string> = {
