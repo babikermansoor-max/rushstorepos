@@ -8,7 +8,7 @@ type NewStaff = {
   password: string;
   fullName?: string;
   phone?: string;
-  role: "owner" | "manager" | "cashier" | "warehouse";
+  role: "owner" | "manager" | "cashier" | "warehouse" | "driver";
   branchId?: string | null;
 };
 
@@ -20,7 +20,7 @@ export const createStaffAccount = createServerFn({ method: "POST" })
     if (username.length < 3) throw new Error("اسم المستخدم قصير جداً");
     const pwErr = passwordProblem(input?.password ?? "");
     if (pwErr) throw new Error(pwErr);
-    if (!["owner", "manager", "cashier", "warehouse"].includes(input?.role)) throw new Error("صلاحية غير صالحة");
+    if (!["owner", "manager", "cashier", "warehouse", "driver"].includes(input?.role)) throw new Error("صلاحية غير صالحة");
     return { ...input, username };
   })
   .handler(async ({ data, context }) => {
