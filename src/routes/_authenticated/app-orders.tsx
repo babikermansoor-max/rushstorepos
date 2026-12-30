@@ -44,6 +44,8 @@ const errorText: Record<string, string> = {
   wrong_branch: "الطلب مش في فرعك.",
   not_authorised: "ما عندك صلاحية تغيير حالة الطلب.",
   not_found: "الطلب ما موجود.",
+  not_staff: "ما عندك صلاحية تعيين موصل.",
+  not_a_driver: "الموظف المختار ما هو موصل.",
 };
 
 function AppOrders() {
@@ -65,7 +67,7 @@ function AppOrders() {
       // Deliberately sends no branch parameter. The database authorizes each row.
       const { data, error } = await supabase
         .from("app_orders")
-        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note")
+        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note, driver_id")
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(50)
@@ -80,6 +82,37 @@ function AppOrders() {
         p_order: id,
         p_expected: from,
         p_next: to,
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["app-orders"] }),
+  });
+  const drivers = useQuery({
+    queryKey: ["branch-drivers", branchId],
+    enabled: allowed,
+    queryFn: async () => {
+      const { data: roles, error: roleError } = await supabase
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "driver");
+      if (roleError) throw roleError;
+      const ids = (roles ?? []).map((row) => row.user_id);
+      if (ids.length === 0) return [] as { id: string; name: string }[];
+      const { data: people, error: peopleError } = await supabase
+        .from("profiles")
+        .select("id, full_name, username, branch_id")
+        .in("id", ids)
+        .eq("branch_id", branchId);
+      if (peopleError) throw peopleError;
+      return (people ?? []).map((p) => ({ id: p.id, name: p.full_name || p.username || "موصل" }));
+    },
+  });
+  const assign = useMutation({
+    mutationFn: async ({ id, driver }: { id: string; driver: string | null }) => {
+      const { data, error } = await supabase.rpc("app_staff_assign_driver", {
+        p_order: id,
+        p_driver: driver,
       });
       if (error) throw new Error(error.message);
       return data;
@@ -145,6 +178,11 @@ function AppOrders() {
               {errorText[(move.error as Error)?.message ?? ""] ?? "ما قدرنا نغيّر حالة الطلب. جرّب تاني."}
             </p>
           )}
+          {assign.isError && (
+            <p role="alert" className="mb-4 rounded-xl border border-destructive/40 px-4 py-3 text-sm font-semibold text-destructive">
+              {errorText[(assign.error as Error)?.message ?? ""] ?? "ما قدرنا نعيّن الموصل. جرّب تاني."}
+            </p>
+          )}
           <ul aria-label="طلبات الفرع" className="space-y-3">
             {orders.map((order) => {
               const delivery = order.fulfillment === "delivery";
@@ -152,6 +190,8 @@ function AppOrders() {
               const items = Array.isArray(order.items) ? order.items.filter(isLine) : [];
               const step = nextStep[order.status];
               const busy = move.isPending && move.variables?.id === order.id;
+              const driverId = (order as { driver_id?: string | null }).driver_id ?? "";
+              const canAssign = delivery && (order.status === "accepted" || order.status === "ready");
               return (
                 <li key={order.id} className="surface flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="flex items-center gap-3">
@@ -168,6 +208,22 @@ function AppOrders() {
                     <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
                       {statusLabel[order.status] ?? order.status}
                     </span>
+                    {canAssign && (
+                      <label className="flex items-center gap-1.5 text-xs font-bold">
+                        <span className="text-muted-foreground">الموصل:</span>
+                        <select
+                          value={driverId}
+                          disabled={assign.isPending}
+                          onChange={(event) => assign.mutate({ id: order.id, driver: event.target.value || null })}
+                          className="rounded-lg border bg-background px-2 py-1 text-xs disabled:opacity-50"
+                        >
+                          <option value="">ما في موصل</option>
+                          {(drivers.data ?? []).map((driver) => (
+                            <option key={driver.id} value={driver.id}>{driver.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {step && (
                       <button
                         type="button"
