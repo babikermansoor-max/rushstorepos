@@ -67,7 +67,7 @@ function AppOrders() {
       // Deliberately sends no branch parameter. The database authorizes each row.
       const { data, error } = await supabase
         .from("app_orders")
-        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note, driver_id")
+        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note, driver_id, driver_accepted_at, delivery_lat, delivery_lon")
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(50)
@@ -191,6 +191,8 @@ function AppOrders() {
               const step = nextStep[order.status];
               const busy = move.isPending && move.variables?.id === order.id;
               const driverId = (order as { driver_id?: string | null }).driver_id ?? "";
+              const acceptedAt = (order as { driver_accepted_at?: string | null }).driver_accepted_at ?? null;
+              const point = (order as { delivery_lat?: number | null; delivery_lon?: number | null });
               const canAssign = delivery && (order.status === "accepted" || order.status === "ready");
               return (
                 <li key={order.id} className="surface flex flex-wrap items-center justify-between gap-3 p-4">
@@ -208,6 +210,11 @@ function AppOrders() {
                     <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
                       {statusLabel[order.status] ?? order.status}
                     </span>
+                    {delivery && !!driverId && (
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${acceptedAt ? "bg-primary/15 text-primary" : "bg-secondary text-secondary-foreground"}`}>
+                        {acceptedAt ? "الموصل قبل" : "بانتظار قبول الموصل"}
+                      </span>
+                    )}
                     {canAssign && (
                       <label className="flex items-center gap-1.5 text-xs font-bold">
                         <span className="text-muted-foreground">الموصل:</span>
@@ -242,6 +249,21 @@ function AppOrders() {
                         <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">الزبون:</dt><dd>{order.customer_name}</dd></div>
                         <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">التلفون:</dt><dd><bdi dir="ltr">{order.customer_phone}</bdi></dd></div>
                         {delivery && order.delivery_address && <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">عنوان التوصيل:</dt><dd>{order.delivery_address}</dd></div>}
+                        {delivery && typeof point.delivery_lat === "number" && typeof point.delivery_lon === "number" && (
+                          <div className="flex flex-wrap gap-x-2">
+                            <dt className="text-muted-foreground">النقطة:</dt>
+                            <dd>
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${point.delivery_lat},${point.delivery_lon}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline"
+                              >
+                                افتح في الخرائط
+                              </a>
+                            </dd>
+                          </div>
+                        )}
                         {order.note && <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">ملاحظة الزبون:</dt><dd>{order.note}</dd></div>}
                       </dl>
                       <ul aria-label="منتجات الطلب" className="space-y-2">
