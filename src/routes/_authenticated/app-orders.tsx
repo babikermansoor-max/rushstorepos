@@ -100,6 +100,107 @@ function AppOrders() {
       const ids = (roles ?? []).map((row) => row.user_id);
       if (ids.length === 0) return [] as { id: string; name: string }[];
       const { data: people, error: peopleError } = await supabase
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { BellRing, Check, ClipboardList, PackageCheck, Store, Truck } from "lucide-react";
+import { PageHeader } from "@/components/AppLayout";
+import { useProfile, useSession } from "@/hooks/useSession";
+import type { Json } from "@/integrations/supabase/types";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated/app-orders")({
+  head: () => ({ meta: [{ title: "طلبات التطبيق | Rush Store" }] }),
+  component: AppOrders,
+});
+
+const dateTime = new Intl.DateTimeFormat("ar-SD", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Africa/Khartoum",
+});
+
+const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const price = (minor: number) => `${money.format(minor / 100)} ج.س`;
+type Line = { id: string; name: string; qty: number; unitPriceMinor: number };
+function isLine(value: Json): value is Line {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && typeof value.id === "string" && typeof value.name === "string"
+    && typeof value.qty === "number" && typeof value.unitPriceMinor === "number";
+}
+
+const statusLabel: Record<string, string> = {
+  new: "جديد",
+  accepted: "المحل قبله",
+  ready: "جاهز للاستلام",
+  collected: "تم استلامه",
+  canceled: "ملغي",
+};
+const nextStep: Record<string, { to: string; label: string; Icon: typeof Check }> = {
+  new: { to: "accepted", label: "اقبل الطلب", Icon: Check },
+  accepted: { to: "ready", label: "جعله جاهزاً", Icon: PackageCheck },
+  ready: { to: "collected", label: "تم الاستلام", Icon: Store },
+};
+const errorText: Record<string, string> = {
+  stale_state: "تغيّرت حالة الطلب. حدّث القائمة.",
+  wrong_branch: "الطلب مش في فرعك.",
+  not_authorised: "ما عندك صلاحية تغيير حالة الطلب.",
+  not_found: "الطلب ما موجود.",
+  not_staff: "ما عندك صلاحية تعيين موصل.",
+  not_a_driver: "الموظف المختار ما هو موصل.",
+};
+
+function AppOrders() {
+  const { user } = useSession();
+  const { data: me, isLoading } = useProfile(user?.id);
+  const branch = me?.profile?.branches;
+  const branchId = me?.profile?.branch_id;
+  const allowed = !!(user?.id && me?.isApproved && branchId);
+  const queryClient = useQueryClient();
+  const [permission, setPermission] = useState<NotificationPermission>(() =>
+    typeof Notification === "undefined" ? "denied" : Notification.permission,
+  );
+  const queue = useQuery({
+    queryKey: ["app-orders", user?.id, branchId],
+    enabled: allowed,
+    refetchInterval: 5000,
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      // Deliberately sends no branch parameter. The database authorizes each row.
+      const { data, error } = await supabase
+        .from("app_orders")
+        .select("id, order_no, fulfillment, status, created_at, items, customer_name, customer_phone, delivery_address, note, driver_id, driver_accepted_at, delivery_lat, delivery_lon")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(50)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data;
+    },
+  });
+  const move = useMutation({
+    mutationFn: async ({ id, from, to }: { id: string; from: string; to: string }) => {
+      const { data, error } = await supabase.rpc("app_staff_transition", {
+        p_order: id,
+        p_expected: from,
+        p_next: to,
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["app-orders"] }),
+  });
+  const drivers = useQuery({
+    queryKey: ["branch-drivers", branchId],
+    enabled: allowed,
+    queryFn: async () => {
+      const { data: roles, error: roleError } = await supabase
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "driver");
+      if (roleError) throw roleError;
+      const ids = (roles ?? []).map((row) => row.user_id);
+      if (ids.length === 0) return [] as { id: string; name: string }[];
+      const { data: people, error: peopleError } = await supabase
         .from("profiles")
         .select("id, full_name, username, branch_id")
         .in("id", ids)
