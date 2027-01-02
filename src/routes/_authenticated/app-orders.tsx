@@ -18,7 +18,7 @@ const dateTime = new Intl.DateTimeFormat("ar-SD", {
   timeZone: "Africa/Khartoum",
 });
 
-const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const price = (minor: number) => `${money.format(minor / 100)} ج.س`;
 type Line = { id: string; name: string; qty: number; unitPriceMinor: number };
 function isLine(value: Json): value is Line {
@@ -27,17 +27,22 @@ function isLine(value: Json): value is Line {
     && typeof value.qty === "number" && typeof value.unitPriceMinor === "number";
 }
 
-const statusLabel: Record<string, string> = {
-  new: "جديد",
-  accepted: "المحل قبله",
-  ready: "جاهز للاستلام",
-  collected: "تم استلامه",
-  canceled: "ملغي",
+// A delivery order ends with the driver, not at the counter, so the stage words follow
+// the order's own method: the app tells the customer «جاهز للتوصيل» and «تم تسليم طلبك»
+// for the same two moments.
+const statusLabelFor = (status: string, delivery: boolean): string => {
+  if (status === "ready") return delivery ? "جاهز للتوصيل" : "جاهز للاستلام";
+  if (status === "collected") return delivery ? "تم التسليم" : "تم استلامه";
+  const base: Record<string, string> = { new: "جديد", accepted: "المحل قبله", canceled: "ملغي" };
+  return base[status] ?? status;
 };
-const nextStep: Record<string, { to: string; label: string; Icon: typeof Check }> = {
-  new: { to: "accepted", label: "اقبل الطلب", Icon: Check },
-  accepted: { to: "ready", label: "جعله جاهزاً", Icon: PackageCheck },
-  ready: { to: "collected", label: "تم الاستلام", Icon: Store },
+const nextStepFor = (status: string, delivery: boolean): { to: string; label: string; Icon: typeof Check } | undefined => {
+  const steps: Record<string, { to: string; label: string; Icon: typeof Check }> = {
+    new: { to: "accepted", label: "اقبل الطلب", Icon: Check },
+    accepted: { to: "ready", label: "جعله جاهزاً", Icon: PackageCheck },
+    ready: { to: "collected", label: delivery ? "تم التسليم للزبون" : "تم الاستلام", Icon: Store },
+  };
+  return steps[status];
 };
 const errorText: Record<string, string> = {
   stale_state: "تغيّرت حالة الطلب. حدّث القائمة.",
@@ -188,7 +193,7 @@ function AppOrders() {
               const delivery = order.fulfillment === "delivery";
               const Icon = delivery ? Truck : Store;
               const items = Array.isArray(order.items) ? order.items.filter(isLine) : [];
-              const step = nextStep[order.status];
+              const step = nextStepFor(order.status, delivery);
               const busy = move.isPending && move.variables?.id === order.id;
               const driverId = (order as { driver_id?: string | null }).driver_id ?? "";
               const acceptedAt = (order as { driver_accepted_at?: string | null }).driver_accepted_at ?? null;
@@ -208,7 +213,7 @@ function AppOrders() {
                   <div className="flex flex-wrap items-center gap-3">
                     <time dateTime={order.created_at} className="text-xs text-muted-foreground">{dateTime.format(new Date(order.created_at))}</time>
                     <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
-                      {statusLabel[order.status] ?? order.status}
+                      {statusLabelFor(order.status, delivery)}
                     </span>
                     {delivery && !!driverId && (
                       <span className={`rounded-full px-3 py-1 text-xs font-bold ${acceptedAt ? "bg-primary/15 text-primary" : "bg-secondary text-secondary-foreground"}`}>
@@ -251,8 +256,9 @@ function AppOrders() {
                         {delivery && order.delivery_address && <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">عنوان التوصيل:</dt><dd>{order.delivery_address}</dd></div>}
                         {delivery && typeof point.delivery_lat === "number" && typeof point.delivery_lon === "number" && (
                           <div className="flex flex-wrap gap-x-2">
-                            <dt className="text-muted-foreground">النقطة:</dt>
-                            <dd>
+                            <dt className="text-muted-foreground">نقطة التوصيل:</dt>
+                            <dd className="flex flex-wrap items-center gap-x-2">
+                              <bdi dir="ltr" className="text-xs text-muted-foreground">{point.delivery_lat.toFixed(4)}, {point.delivery_lon.toFixed(4)}</bdi>
                               <a
                                 href={`https://www.google.com/maps/search/?api=1&query=${point.delivery_lat},${point.delivery_lon}`}
                                 target="_blank"
